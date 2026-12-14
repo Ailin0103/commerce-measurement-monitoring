@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ad Attribution Reconciliation</title>
+<style>
+:root{font:15px/1.5 system-ui,sans-serif;color:#17283b;background:#f2f5f8;--base:#61748a;--revised:#08695e;--line:#dce4eb}
+*{box-sizing:border-box}body{margin:0}main{max-width:1120px;margin:auto;padding:36px 24px 48px}header{background:#142d43;color:#fff;border-radius:18px;padding:28px 32px}h1{font-size:clamp(1.8rem,4vw,2.75rem);line-height:1.1;margin:0 0 12px}header p{margin:0;color:#d4e5ef}h2{font-size:1.24rem;margin:0 0 8px}.muted{color:#465a70;margin:0 0 14px}.controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:24px 0 14px}label{font-weight:650}select{font:inherit;color:inherit;padding:7px 12px;border:1px solid #8597a9;border-radius:8px;background:white}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card,.section{background:white;border:1px solid var(--line);border-radius:14px;padding:20px}.section{margin-top:16px}.bars{display:grid;gap:6px}.bar-row{display:grid;grid-template-columns:62px minmax(0,1fr) 64px;gap:9px;align-items:center;font-size:.83rem}.track{height:9px;background:#eef2f5;border-radius:4px;overflow:hidden}.fill{height:100%;background:var(--base);border-radius:4px}.revised .fill{background:var(--revised)}.number{font-weight:650;font-variant-numeric:tabular-nums;text-align:right}.change{color:#08695e;font-weight:650;margin:12px 0 0}.cause{display:grid;grid-template-columns:minmax(145px,1fr) minmax(0,2.4fr);gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.axis{font-size:.8rem;color:#465a70;margin:8px 0}footer{margin:18px 0;color:#465a70}a{color:#075e57} :focus-visible{outline:3px solid #075e57;outline-offset:3px}@media(max-width:640px){main{padding:16px}header{padding:23px}.grid{grid-template-columns:1fr}.cause{grid-template-columns:1fr;gap:5px}.card,.section{padding:15px}}
+</style>
+<main>
+<header><h1>Ad Attribution Reconciliation</h1><p>Synthetic replay · 24,000 commerce orders · Baseline vs. revised pipeline</p></header>
+<div class="controls"><label for="snapshot">Reporting cutoff</label><select id="snapshot"><option value="T+7">T+7 · Seven days after payment</option><option value="T+1">T+1 · One day after payment</option></select></div>
+<div id="metrics" class="grid" aria-live="polite"></div>
+<section class="section"><h2>Order mismatches by cause</h2><p class="muted">Sorted by baseline count. Each mismatched order is counted once.</p><p class="axis" id="cause-scale"></p><div id="causes"></div></section>
+<section class="section"><h2>Watch the denominator</h2><p class="muted">The aggregate gap divides the absolute net credit difference by expected ad credits. The order mismatch rate divides flagged orders by all audited orders. Extra and missing credits can cancel out in the aggregate, and a credit assigned to the wrong click can leave totals unchanged.</p><a href="results.md">Read the methods and validation report</a></section>
+<footer>Results describe simulated tracking failures and repairs on the same order cohort.</footer>
+</main>
+<script id="reconciliation-data" type="application/json">__AUDIT_DATA__</script>
+<script>
+const data = JSON.parse(document.getElementById("reconciliation-data").textContent);
+const selector = document.getElementById("snapshot");
+const percent = value => value.toFixed(2) + "%";
+const number = value => value.toLocaleString("en-US");
+function bars(values, max, format) {
+  return ["Baseline", "Revised"].map((label, i) =>
+    `<div class="bar-row ${label.toLowerCase()}"><span>${label}</span><div class="track" aria-hidden="true"><div class="fill" style="width:${100 * values[i] / max}%"></div></div><span class="number">${format(values[i])}</span></div>`
+  ).join("");
+}
+function render() {
+  const snapshot = data[selector.value];
+  const metricDefinitions = [
+    ["Aggregate count gap", "Net credit difference as a share of expected ad credits.", "aggregate"],
+    ["Order-level mismatch rate", "Share of all audited orders with incorrect or missing credit.", "orders"],
+  ];
+  document.getElementById("metrics").innerHTML = metricDefinitions.map(([title, detail, key]) => {
+    const values = snapshot[key];
+    const delta = values[1] - values[0];
+    const difference = Math.abs(delta).toFixed(2) + " percentage points";
+    const change = delta < 0 ? difference + " lower after revision" :
+      delta > 0 ? difference + " higher after revision" : "No change after revision";
+    return `<section class="card"><h2>${title}</h2><p class="muted">${detail}</p><p class="axis">Scale: 0–${data.rateScale}%</p><div class="bars">${bars(values, data.rateScale, percent)}</div><p class="change">${change}</p></section>`;
+  }).join("");
+  document.getElementById("cause-scale").textContent = "Scale: 0–" + number(data.causeScale) + " orders";
+  document.getElementById("causes").innerHTML = snapshot.causes.map(([label, ...values]) =>
+    `<div class="cause"><strong>${label}</strong><div class="bars">${bars(values, data.causeScale, number)}</div></div>`
+  ).join("");
+}
+selector.addEventListener("change", render);
+render();
+</script>
+</html>
